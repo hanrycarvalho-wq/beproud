@@ -1,5 +1,6 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'main.dart';
 
 class TelaPerfil extends StatefulWidget {
   const TelaPerfil({super.key});
@@ -121,8 +122,14 @@ class _TelaPerfilState extends State<TelaPerfil> {
     }
   }
 
-  Future<void> _sair() async {
+Future<void> _sair() async {
     await _supabase.auth.signOut();
+    if (mounted) {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const TelaLogin()),
+        (route) => false,
+      );
+    }
   }
 
   Widget _cardMetrica(String titulo, String valor, IconData icone, Color cor) {

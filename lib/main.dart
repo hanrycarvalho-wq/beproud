@@ -1,4 +1,7 @@
-﻿import 'package:flutter/material.dart';
+﻿// essa parte do código é mais importação e inicialização do app
+
+
+import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'tela_principal.dart';
 
@@ -7,10 +10,12 @@ void main() async {
 
   await Supabase.initialize(
     url: 'https://btaydrfuzbyaotfbkamr.supabase.co',
-publishableKey: 'sb_publishable_gZhHXFdtCuB6ZvHW7J4fjQ_6KLuPu5B',  );
+    publishableKey: 'sb_publishable_gZhHXFdtCuB6ZvHW7J4fjQ_6KLuPu5B',
+  );
 
   runApp(const BeProudApp());
-}
+  // final da primeira parte
+} //Configuração Global e Roteamento Inicial
 
 final supabase = Supabase.instance.client;
 
@@ -36,7 +41,8 @@ class BeProudApp extends StatelessWidget {
     );
   }
 }
-
+// Configuração Global e Roteamento Inicial
+// Estrutura da Tela de Autenticação
 class TelaLogin extends StatefulWidget {
   const TelaLogin({super.key});
 
@@ -51,6 +57,8 @@ class _TelaLoginState extends State<TelaLogin> {
   bool _modoCadastro = false;
   bool _carregando = false;
 
+
+// Coração da Autenticação
   Future<void> _autenticar() async {
     setState(() => _carregando = true);
     try {
@@ -89,7 +97,10 @@ class _TelaLoginState extends State<TelaLogin> {
       if (mounted) setState(() => _carregando = false);
     }
   }
+  // Coração da Autenticação
 
+
+// visual da tela
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -114,7 +125,7 @@ class _TelaLoginState extends State<TelaLogin> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Use seu celular a seu favor, nÃ£o como seu inimigo.',
+                  'Use seu celular a seu favor, não como seu inimigo.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 14, color: Color(0xFFE2D9F3)),
                 ),
@@ -138,7 +149,7 @@ class _TelaLoginState extends State<TelaLogin> {
                   controller: _senhaController,
                   obscureText: true,
                   style: const TextStyle(color: Colors.white),
-                  decoration: _estiloInput('Senha (mÃ­n. 6 caracteres)', Icons.lock_outline),
+                  decoration: _estiloInput('Senha (mín. 6 caracteres)', Icons.lock_outline),
                 ),
                 const SizedBox(height: 24),
                 ElevatedButton(
@@ -167,8 +178,8 @@ class _TelaLoginState extends State<TelaLogin> {
                   onPressed: () => setState(() => _modoCadastro = !_modoCadastro),
                   child: Text(
                     _modoCadastro
-                        ? 'JÃ¡ tem conta? FaÃ§a login'
-                        : 'NÃ£o tem conta? Cadastre-se agora',
+                        ? 'Já tem conta? Faça login'
+                        : 'Não tem conta? Cadastre-se agora',
                     style: const TextStyle(color: Color(0xFFE2D9F3)),
                   ),
                 ),

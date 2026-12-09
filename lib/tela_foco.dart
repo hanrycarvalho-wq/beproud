@@ -211,8 +211,9 @@ class _TelaFocoState extends State<TelaFoco> {
                       height: 240,
                       child: CircularProgressIndicator(
                         value: progresso,
-                        strokeWidth: 12,
-                        backgroundColor: const Color(0xFF251742),
+                        strokeWidth: 14,
+                        strokeCap: StrokeCap.round,
+                        backgroundColor: Colors.white12,
                         color: const Color(0xFF8B5CF6),
                       ),
                     ),
