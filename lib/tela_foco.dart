@@ -237,31 +237,73 @@ class _TelaFocoState extends State<TelaFoco> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 28),
 
-                // Botões de duração rápida
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [15, 25, 45].map((min) {
-                    final ativo = _minutosEscolhidos == min;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: ChoiceChip(
-                        label: Text('$min min'),
-                        selected: ativo,
-                        onSelected: (_) => _definirTempo(min),
-                        selectedColor: const Color(0xFF8B5CF6),
-                        backgroundColor: const Color(0xFF251742),
-                        labelStyle: TextStyle(
-                          color: ativo ? Colors.white : const Color(0xFFE2D9F3),
-                          fontWeight: FontWeight.bold,
-                        ),
-                        side: BorderSide.none,
+                // Slider de 5 em 5 minutos até 60 minutos
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF251742),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Duração do foco',
+                            style: TextStyle(color: Color(0xFFE2D9F3), fontSize: 14),
+                          ),
+                          Text(
+                            '$_minutosEscolhidos min',
+                            style: const TextStyle(
+                              color: Color(0xFFA78BFA),
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
                       ),
+                      Slider(
+                        value: _minutosEscolhidos.toDouble(),
+                        min: 5,
+                        max: 60,
+                        divisions: 11,
+                        label: '$_minutosEscolhidos min',
+                        activeColor: const Color(0xFF8B5CF6),
+                        inactiveColor: Colors.white12,
+                        onChanged: _rodando
+                            ? null
+                            : (valor) => _definirTempo(valor.round()),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Atalhos rápidos
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [15, 25, 45, 60].map((min) {
+                    final ativo = _minutosEscolhidos == min;
+                    return ChoiceChip(
+                      label: Text('$min min'),
+                      selected: ativo,
+                      onSelected: (_) => _definirTempo(min),
+                      selectedColor: const Color(0xFF8B5CF6),
+                      backgroundColor: const Color(0xFF251742),
+                      labelStyle: TextStyle(
+                        color: ativo ? Colors.white : const Color(0xFFE2D9F3),
+                        fontWeight: FontWeight.bold,
+                      ),
+                      side: BorderSide.none,
                     );
                   }).toList(),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 28),
 
                 // Controles Iniciar / Pausar e Resetar
                 Row(

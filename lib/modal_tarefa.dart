@@ -1,5 +1,6 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'categorias.dart';
 
 class ModalTarefa extends StatefulWidget {
   final dynamic tarefaExistente;
@@ -18,14 +19,17 @@ class ModalTarefa extends StatefulWidget {
 class _ModalTarefaState extends State<ModalTarefa> {
   final _supabase = Supabase.instance.client;
   final _tituloController = TextEditingController();
+  final _tempoController = TextEditingController();
+  final _buscaCategoriaController = TextEditingController();
 
+  String _buscaCategoria = '';
+  String _unidadeTempo = 'min'; // 'min' ou 'h'
   String _categoria = 'Estudo';
   String _prioridade = 'Média';
   DateTime? _prazo;
   bool _publica = false;
   bool _salvando = false;
 
-  final _categorias = ['Estudo', 'Trabalho', 'Pessoal', 'Saúde'];
   final _prioridades = ['Baixa', 'Média', 'Alta'];
 
   bool get _modoEdicao => widget.tarefaExistente != null;
@@ -36,13 +40,31 @@ class _ModalTarefaState extends State<ModalTarefa> {
     if (_modoEdicao) {
       final t = widget.tarefaExistente;
       _tituloController.text = t['titulo'] ?? '';
-      _categoria = _categorias.contains(t['categoria']) ? t['categoria'] : 'Estudo';
+      _categoria = kCategoriasBeProud.contains(t['categoria']) ? t['categoria'] : 'Estudo';
       _prioridade = _prioridades.contains(t['prioridade']) ? t['prioridade'] : 'Média';
       _publica = t['publica'] == true;
       if (t['prazo'] != null) {
         _prazo = DateTime.tryParse(t['prazo'].toString());
       }
+      final est = t['tempo_estimado_minutos'];
+      if (est != null && est is int && est > 0) {
+        if (est % 60 == 0) {
+          _tempoController.text = (est ~/ 60).toString();
+          _unidadeTempo = 'h';
+        } else {
+          _tempoController.text = est.toString();
+          _unidadeTempo = 'min';
+        }
+      }
     }
+  }
+
+  @override
+  void dispose() {
+    _tituloController.dispose();
+    _tempoController.dispose();
+    _buscaCategoriaController.dispose();
+    super.dispose();
   }
 
   Future<void> _selecionarPrazo() async {
@@ -66,7 +88,6 @@ class _ModalTarefaState extends State<ModalTarefa> {
         );
       },
     );
-
     if (escolhida != null) {
       setState(() => _prazo = escolhida);
     }
@@ -84,6 +105,11 @@ class _ModalTarefaState extends State<ModalTarefa> {
       return;
     }
 
+    final valorTempo = int.tryParse(_tempoController.text.trim());
+    final int? tempoEstimadoMin = (valorTempo != null && valorTempo > 0)
+        ? (_unidadeTempo == 'h' ? valorTempo * 60 : valorTempo)
+        : null;
+
     setState(() => _salvando = true);
     try {
       final userId = _supabase.auth.currentUser!.id;
@@ -94,6 +120,7 @@ class _ModalTarefaState extends State<ModalTarefa> {
         'prioridade': _prioridade,
         'prazo': _prazo?.toIso8601String(),
         'publica': _publica,
+        'tempo_estimado_minutos': tempoEstimadoMin,
       };
 
       if (_modoEdicao) {
@@ -130,6 +157,10 @@ class _ModalTarefaState extends State<ModalTarefa> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final termo = _buscaCategoria.trim().toLowerCase();
+    final categoriasFiltradas = termo.isEmpty
+        ? kCategoriasBeProud
+        : kCategoriasBeProud.where((c) => c.toLowerCase().contains(termo)).toList();
 
     return Container(
       padding: EdgeInsets.fromLTRB(24, 20, 24, 24 + bottomInset),
@@ -189,29 +220,79 @@ class _ModalTarefaState extends State<ModalTarefa> {
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
-              'Categoria',
-              style: TextStyle(color: Color(0xFFE2D9F3), fontWeight: FontWeight.w600),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Categoria',
+                  style: TextStyle(color: Color(0xFFE2D9F3), fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  'Selecionada: $_categoria',
+                  style: const TextStyle(color: Color(0xFFA78BFA), fontSize: 12),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _categorias.map((cat) {
-                final selecionada = _categoria == cat;
-                return ChoiceChip(
-                  label: Text(cat),
-                  selected: selecionada,
-                  onSelected: (_) => setState(() => _categoria = cat),
-                  selectedColor: const Color(0xFF8B5CF6),
-                  backgroundColor: const Color(0xFF251742),
-                  labelStyle: TextStyle(
-                    color: selecionada ? Colors.white : const Color(0xFFE2D9F3),
-                    fontWeight: selecionada ? FontWeight.bold : FontWeight.normal,
-                  ),
-                  side: BorderSide.none,
-                );
-              }).toList(),
+            TextField(
+              controller: _buscaCategoriaController,
+              onChanged: (val) => setState(() => _buscaCategoria = val),
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+              decoration: InputDecoration(
+                hintText: 'Buscar categoria (ex: Treino, Lazer...)',
+                hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                prefixIcon: const Icon(Icons.search, color: Color(0xFFA78BFA), size: 20),
+                suffixIcon: _buscaCategoria.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear, color: Colors.white54, size: 18),
+                        onPressed: () {
+                          _buscaCategoriaController.clear();
+                          setState(() => _buscaCategoria = '');
+                        },
+                      )
+                    : null,
+                filled: true,
+                fillColor: const Color(0xFF251742),
+                contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 135),
+              child: SingleChildScrollView(
+                child: categoriasFiltradas.isEmpty
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          'Nenhuma categoria encontrada.',
+                          style: TextStyle(color: Colors.white54, fontSize: 13),
+                        ),
+                      )
+                    : Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: categoriasFiltradas.map((cat) {
+                          final selecionada = _categoria == cat;
+                          return ChoiceChip(
+                            label: Text(cat),
+                            selected: selecionada,
+                            onSelected: (_) => setState(() => _categoria = cat),
+                            selectedColor: const Color(0xFF8B5CF6),
+                            backgroundColor: const Color(0xFF251742),
+                            labelStyle: TextStyle(
+                              color: selecionada ? Colors.white : const Color(0xFFE2D9F3),
+                              fontWeight: selecionada ? FontWeight.bold : FontWeight.normal,
+                              fontSize: 13,
+                            ),
+                            side: BorderSide.none,
+                          );
+                        }).toList(),
+                      ),
+              ),
             ),
             const SizedBox(height: 20),
             const Text(
@@ -280,6 +361,57 @@ class _ModalTarefaState extends State<ModalTarefa> {
                   ],
                 ),
               ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _tempoController,
+                    keyboardType: TextInputType.number,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      labelText: 'Estimativa (opcional)',
+                      labelStyle: const TextStyle(color: Color(0xFFE2D9F3)),
+                      hintText: 'Ex: 30 ou 2',
+                      hintStyle: const TextStyle(color: Colors.white38),
+                      prefixIcon: const Icon(Icons.schedule, color: Color(0xFFA78BFA)),
+                      filled: true,
+                      fillColor: const Color(0xFF251742),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: const Text('min'),
+                  selected: _unidadeTempo == 'min',
+                  onSelected: (_) => setState(() => _unidadeTempo = 'min'),
+                  selectedColor: const Color(0xFF8B5CF6),
+                  backgroundColor: const Color(0xFF251742),
+                  labelStyle: TextStyle(
+                    color: _unidadeTempo == 'min' ? Colors.white : const Color(0xFFE2D9F3),
+                    fontWeight: FontWeight.bold,
+                  ),
+                  side: BorderSide.none,
+                ),
+                const SizedBox(width: 6),
+                ChoiceChip(
+                  label: const Text('h'),
+                  selected: _unidadeTempo == 'h',
+                  onSelected: (_) => setState(() => _unidadeTempo = 'h'),
+                  selectedColor: const Color(0xFF8B5CF6),
+                  backgroundColor: const Color(0xFF251742),
+                  labelStyle: TextStyle(
+                    color: _unidadeTempo == 'h' ? Colors.white : const Color(0xFFE2D9F3),
+                    fontWeight: FontWeight.bold,
+                  ),
+                  side: BorderSide.none,
+                ),
+              ],
             ),
             const SizedBox(height: 14),
             Container(

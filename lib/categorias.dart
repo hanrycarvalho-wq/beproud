@@ -1,0 +1,28 @@
+﻿const List<String> kCategoriasBeProud = [
+  // Originais
+  'Estudo',
+  'Trabalho',
+  'Pessoal',
+  'Saúde',
+  // Novas (20)
+  'Organizar',
+  'Treino',
+  'Lazer',
+  'Finanças',
+  'Casa',
+  'Compras',
+  'Culinária',
+  'Leitura',
+  'Idiomas',
+  'Projetos',
+  'Tecnologia',
+  'Criatividade',
+  'Social',
+  'Família',
+  'Viagem',
+  'Espiritualidade',
+  'Mindfulness',
+  'Hábitos',
+  'Autocuidado',
+  'Outros',
+];

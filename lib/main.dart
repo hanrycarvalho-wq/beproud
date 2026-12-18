@@ -1,9 +1,55 @@
-﻿// essa parte do código é mais importação e inicialização do app
-
-
+﻿import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'tela_principal.dart';
+
+@pragma('vm:entry-point')
+Future<void> widgetBackgroundCallback(Uri? uri) async {
+  if (uri == null || uri.host != 'toggle') return;
+
+  final idStr = uri.queryParameters['id'];
+  final id = idStr != null ? int.tryParse(idStr) : null;
+  if (id == null) return;
+
+  try {
+    Supabase.instance.client;
+  } catch (_) {
+    await Supabase.initialize(
+      url: 'https://btaydrfuzbyaotfbkamr.supabase.co',
+      publishableKey: 'sb_publishable_gZhHXFdtCuB6ZvHW7J4fjQ_6KLuPu5B',
+    );
+  }
+
+  final client = Supabase.instance.client;
+  final userId = client.auth.currentUser?.id;
+  if (userId == null) return;
+
+  final rawJson = await HomeWidget.getWidgetData<String>('tarefas_hoje', defaultValue: '[]') ?? '[]';
+  final lista = jsonDecode(rawJson) as List<dynamic>;
+
+  bool novoStatus = true;
+  for (final item in lista) {
+    if (item['id'] == id) {
+      novoStatus = !(item['concluida'] == true);
+      item['concluida'] = novoStatus;
+      break;
+    }
+  }
+
+  await HomeWidget.saveWidgetData<String>('tarefas_hoje', jsonEncode(lista));
+  await HomeWidget.updateWidget(androidName: 'BeProudWidgetProvider');
+
+  try {
+    await client.from('tarefas').update({'concluida': novoStatus}).eq('id', id);
+
+    final perfil = await client.from('perfis').select('xp_semanal').eq('id', userId).single();
+    final xpAtual = (perfil['xp_semanal'] ?? 0) as int;
+    final novoXp = novoStatus ? xpAtual + 15 : (xpAtual - 15).clamp(0, 999999);
+
+    await client.from('perfis').update({'xp_semanal': novoXp}).eq('id', userId);
+  } catch (_) {}
+}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,9 +59,10 @@ void main() async {
     publishableKey: 'sb_publishable_gZhHXFdtCuB6ZvHW7J4fjQ_6KLuPu5B',
   );
 
+  await HomeWidget.registerInteractivityCallback(widgetBackgroundCallback);
+
   runApp(const BeProudApp());
-  // final da primeira parte
-} //Configuração Global e Roteamento Inicial
+}
 
 final supabase = Supabase.instance.client;
 
@@ -41,8 +88,7 @@ class BeProudApp extends StatelessWidget {
     );
   }
 }
-// Configuração Global e Roteamento Inicial
-// Estrutura da Tela de Autenticação
+
 class TelaLogin extends StatefulWidget {
   const TelaLogin({super.key});
 
@@ -57,8 +103,6 @@ class _TelaLoginState extends State<TelaLogin> {
   bool _modoCadastro = false;
   bool _carregando = false;
 
-
-// Coração da Autenticação
   Future<void> _autenticar() async {
     setState(() => _carregando = true);
     try {
@@ -97,10 +141,7 @@ class _TelaLoginState extends State<TelaLogin> {
       if (mounted) setState(() => _carregando = false);
     }
   }
-  // Coração da Autenticação
 
-
-// visual da tela
   @override
   Widget build(BuildContext context) {
     return Scaffold(
