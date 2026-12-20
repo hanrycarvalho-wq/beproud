@@ -6,7 +6,45 @@ import 'tela_principal.dart';
 
 @pragma('vm:entry-point')
 Future<void> widgetBackgroundCallback(Uri? uri) async {
-  if (uri == null || uri.host != 'toggle') return;
+  if (uri == null) return;
+
+  try {
+    Supabase.instance.client;
+  } catch (_) {
+    await Supabase.initialize(
+      url: 'https://btaydrfuzbyaotfbkamr.supabase.co',
+      publishableKey: 'sb_publishable_gZhHXFdtCuB6ZvHW7J4fjQ_6KLuPu5B',
+    );
+  }
+  final client = Supabase.instance.client;
+
+  if (uri.host == 'pomo_save') {
+    final seg = int.tryParse(uri.queryParameters['segundos'] ?? '0') ?? 0;
+    final total = int.tryParse(uri.queryParameters['total'] ?? '1500') ?? 1500;
+    final tarefaId = int.tryParse(uri.queryParameters['tarefa_id'] ?? '-1') ?? -1;
+    if (seg <= 0 || total <= 0) return;
+
+    final proporcao = (seg / total).clamp(0.0, 1.0);
+    final xpGanho = (25 * proporcao).round();
+    final minReg = (seg / 60).ceil();
+
+    try {
+      if (tarefaId > 0) {
+        final t = await client.from('tarefas').select('tempo_focado_minutos').eq('id', tarefaId).single();
+        final tempoAtual = (t['tempo_focado_minutos'] ?? 0) as int;
+        await client.from('tarefas').update({'tempo_focado_minutos': tempoAtual + minReg}).eq('id', tarefaId);
+      }
+      final userId = client.auth.currentUser?.id;
+      if (userId != null && xpGanho > 0) {
+        final p = await client.from('perfis').select('xp_semanal').eq('id', userId).single();
+        final xpAtual = (p['xp_semanal'] ?? 0) as int;
+        await client.from('perfis').update({'xp_semanal': xpAtual + xpGanho}).eq('id', userId);
+      }
+    } catch (_) {}
+    return;
+  }
+
+  if (uri.host != 'toggle') return;
 
   final idStr = uri.queryParameters['id'];
   final id = idStr != null ? int.tryParse(idStr) : null;
@@ -21,11 +59,12 @@ Future<void> widgetBackgroundCallback(Uri? uri) async {
     );
   }
 
-  final client = Supabase.instance.client;
-  final userId = client.auth.currentUser?.id;
-  if (userId == null) return;
 
-  final rawJson = await HomeWidget.getWidgetData<String>('tarefas_hoje', defaultValue: '[]') ?? '[]';
+  final rawJson = await HomeWidget.getWidgetData<String>(
+        'tarefas_hoje',
+        defaultValue: '[]',
+      ) ??
+      '[]';
   final lista = jsonDecode(rawJson) as List<dynamic>;
 
   bool novoStatus = true;
@@ -37,30 +76,36 @@ Future<void> widgetBackgroundCallback(Uri? uri) async {
     }
   }
 
+  // 1. Atualiza o widget imediatamente (feedback instantâneo)
   await HomeWidget.saveWidgetData<String>('tarefas_hoje', jsonEncode(lista));
   await HomeWidget.updateWidget(androidName: 'BeProudWidgetProvider');
 
+  // 2. Atualiza a tarefa no Supabase mesmo sem depender do currentUser
   try {
     await client.from('tarefas').update({'concluida': novoStatus}).eq('id', id);
 
-    final perfil = await client.from('perfis').select('xp_semanal').eq('id', userId).single();
-    final xpAtual = (perfil['xp_semanal'] ?? 0) as int;
-    final novoXp = novoStatus ? xpAtual + 15 : (xpAtual - 15).clamp(0, 999999);
-
-    await client.from('perfis').update({'xp_semanal': novoXp}).eq('id', userId);
+    // 3. Se a sessão estiver ativa, atualiza o XP também
+    final userId = client.auth.currentUser?.id;
+    if (userId != null) {
+      final perfil = await client
+          .from('perfis')
+          .select('xp_semanal')
+          .eq('id', userId)
+          .single();
+      final xpAtual = (perfil['xp_semanal'] ?? 0) as int;
+      final novoXp = novoStatus ? xpAtual + 15 : (xpAtual - 15).clamp(0, 999999);
+      await client.from('perfis').update({'xp_semanal': novoXp}).eq('id', userId);
+    }
   } catch (_) {}
 }
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
   await Supabase.initialize(
     url: 'https://btaydrfuzbyaotfbkamr.supabase.co',
     publishableKey: 'sb_publishable_gZhHXFdtCuB6ZvHW7J4fjQ_6KLuPu5B',
   );
-
   await HomeWidget.registerInteractivityCallback(widgetBackgroundCallback);
-
   runApp(const BeProudApp());
 }
 
@@ -112,7 +157,6 @@ class _TelaLoginState extends State<TelaLogin> {
       if (_modoCadastro) {
         final nome = _nomeController.text.trim();
         if (nome.isEmpty) throw 'Digite seu nome para criar a conta.';
-
         final res = await supabase.auth.signUp(email: email, password: senha);
         if (res.user != null) {
           await supabase.from('perfis').insert({
@@ -246,3 +290,4 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 }
+

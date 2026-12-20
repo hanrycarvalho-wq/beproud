@@ -2,6 +2,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+        <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <application
         android:label="BeProud"
         android:name="${applicationName}"
@@ -29,8 +33,7 @@
             android:value="2" />
 
         <receiver
-            android:name=".BeProudWidgetProvider"
-            android:exported="true">
+            android:name=".BeProudWidgetProvider" android:label="@string/widget_tarefas_name" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.example.beproud.ACTION_REFRESH" />
@@ -56,6 +59,24 @@
             android:name="es.antonborri.home_widget.HomeWidgetBackgroundService"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="true" />
+            <receiver
+            android:name=".BeProudPomodoroWidgetProvider" android:label="@string/widget_pomodoro_name" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.beproud.POMO_MINUS" />
+                <action android:name="com.example.beproud.POMO_PLUS" />
+                <action android:name="com.example.beproud.POMO_PREV_TASK" />
+                <action android:name="com.example.beproud.POMO_NEXT_TASK" />
+                <action android:name="com.example.beproud.POMO_TOGGLE" />
+                <action android:name="com.example.beproud.POMO_RESET" />
+                <action android:name="com.example.beproud.POMO_FINISH" />
+                <action android:name="com.example.beproud.POMO_TICK" />
+                <action android:name="com.example.beproud.POMO_PLAY_SOUND" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pomodoro_widget_info" />
+        </receiver>
     </application>
     <queries>
         <intent>
@@ -64,3 +85,8 @@
         </intent>
     </queries>
 </manifest>
+
+
+
+
+

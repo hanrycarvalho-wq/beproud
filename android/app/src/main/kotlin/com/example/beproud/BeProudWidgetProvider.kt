@@ -51,8 +51,10 @@ class BeProudWidgetProvider : AppWidgetProvider() {
         views.setRemoteAdapter(R.id.task_list, serviceIntent)
         views.setEmptyView(R.id.task_list, R.id.empty_view)
 
-        // 2. Template de clique para os itens da lista (beproud://toggle?id=...)
-        val clickIntent = Intent(context, HomeWidgetBackgroundReceiver::class.java)
+        // 2. Template de clique com a action que acorda o Flutter em background
+        val clickIntent = Intent(context, HomeWidgetBackgroundReceiver::class.java).apply {
+            action = "es.antonborri.home_widget.action.BACKGROUND"
+        }
         val clickPendingIntent = PendingIntent.getBroadcast(
             context,
             0,
@@ -78,3 +80,4 @@ class BeProudWidgetProvider : AppWidgetProvider() {
         appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.task_list)
     }
 }
+

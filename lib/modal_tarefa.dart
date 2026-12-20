@@ -26,11 +26,22 @@ class _ModalTarefaState extends State<ModalTarefa> {
   String _unidadeTempo = 'min'; // 'min' ou 'h'
   String _categoria = 'Estudo';
   String _prioridade = 'Média';
+  String _recorrencia = 'nenhuma'; // 'nenhuma', 'diaria', 'uteis', 'personalizada'
+  List<int> _diasSemana = []; // 1=Seg ... 7=Dom
   DateTime? _prazo;
   bool _publica = false;
   bool _salvando = false;
 
   final _prioridades = ['Baixa', 'Média', 'Alta'];
+  final _mapaDias = const [
+    {'dia': 1, 'label': 'Seg'},
+    {'dia': 2, 'label': 'Ter'},
+    {'dia': 3, 'label': 'Qua'},
+    {'dia': 4, 'label': 'Qui'},
+    {'dia': 5, 'label': 'Sex'},
+    {'dia': 6, 'label': 'Sáb'},
+    {'dia': 7, 'label': 'Dom'},
+  ];
 
   bool get _modoEdicao => widget.tarefaExistente != null;
 
@@ -43,6 +54,10 @@ class _ModalTarefaState extends State<ModalTarefa> {
       _categoria = kCategoriasBeProud.contains(t['categoria']) ? t['categoria'] : 'Estudo';
       _prioridade = _prioridades.contains(t['prioridade']) ? t['prioridade'] : 'Média';
       _publica = t['publica'] == true;
+      _recorrencia = (t['recorrencia'] ?? 'nenhuma').toString();
+      if (t['dias_semana'] is List) {
+        _diasSemana = (t['dias_semana'] as List).map((e) => e as int).toList();
+      }
       if (t['prazo'] != null) {
         _prazo = DateTime.tryParse(t['prazo'].toString());
       }
@@ -105,10 +120,29 @@ class _ModalTarefaState extends State<ModalTarefa> {
       return;
     }
 
+    if (_recorrencia == 'personalizada' && _diasSemana.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Selecione pelo menos um dia da semana para repetir.'),
+          backgroundColor: Colors.orangeAccent,
+        ),
+      );
+      return;
+    }
+
     final valorTempo = int.tryParse(_tempoController.text.trim());
     final int? tempoEstimadoMin = (valorTempo != null && valorTempo > 0)
         ? (_unidadeTempo == 'h' ? valorTempo * 60 : valorTempo)
         : null;
+
+    List<int>? diasParaSalvar;
+    if (_recorrencia == 'uteis') {
+      diasParaSalvar = [1, 2, 3, 4, 5];
+    } else if (_recorrencia == 'personalizada') {
+      diasParaSalvar = List<int>.from(_diasSemana)..sort();
+    } else {
+      diasParaSalvar = null;
+    }
 
     setState(() => _salvando = true);
     try {
@@ -121,6 +155,8 @@ class _ModalTarefaState extends State<ModalTarefa> {
         'prazo': _prazo?.toIso8601String(),
         'publica': _publica,
         'tempo_estimado_minutos': tempoEstimadoMin,
+        'recorrencia': _recorrencia,
+        'dias_semana': diasParaSalvar,
       };
 
       if (_modoEdicao) {
@@ -152,6 +188,23 @@ class _ModalTarefaState extends State<ModalTarefa> {
     if (p == 'Alta') return const Color(0xFFEF4444);
     if (p == 'Média') return const Color(0xFFF59E0B);
     return const Color(0xFF10B981);
+  }
+
+  Widget _chipRecorrencia(String valor, String label) {
+    final selecionada = _recorrencia == valor;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selecionada,
+      onSelected: (_) => setState(() => _recorrencia = valor),
+      selectedColor: const Color(0xFF8B5CF6),
+      backgroundColor: const Color(0xFF251742),
+      labelStyle: TextStyle(
+        color: selecionada ? Colors.white : const Color(0xFFE2D9F3),
+        fontWeight: selecionada ? FontWeight.bold : FontWeight.normal,
+        fontSize: 12,
+      ),
+      side: BorderSide.none,
+    );
   }
 
   @override
@@ -329,6 +382,56 @@ class _ModalTarefaState extends State<ModalTarefa> {
                 );
               }).toList(),
             ),
+            const SizedBox(height: 20),
+            const Text(
+              'Repetição',
+              style: TextStyle(color: Color(0xFFE2D9F3), fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                _chipRecorrencia('nenhuma', 'Não repetir'),
+                _chipRecorrencia('diaria', 'Todo dia'),
+                _chipRecorrencia('uteis', 'Seg a Sex'),
+                _chipRecorrencia('personalizada', 'Personalizado'),
+              ],
+            ),
+            if (_recorrencia == 'personalizada') ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: _mapaDias.map((item) {
+                  final dia = item['dia'] as int;
+                  final label = item['label'] as String;
+                  final ativo = _diasSemana.contains(dia);
+                  return FilterChip(
+                    label: Text(label),
+                    selected: ativo,
+                    onSelected: (sel) {
+                      setState(() {
+                        if (sel) {
+                          _diasSemana.add(dia);
+                        } else {
+                          _diasSemana.remove(dia);
+                        }
+                      });
+                    },
+                    selectedColor: const Color(0xFF8B5CF6),
+                    backgroundColor: const Color(0xFF251742),
+                    checkmarkColor: Colors.white,
+                    labelStyle: TextStyle(
+                      color: ativo ? Colors.white : const Color(0xFFE2D9F3),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                    side: BorderSide.none,
+                  );
+                }).toList(),
+              ),
+            ],
             const SizedBox(height: 20),
             InkWell(
               onTap: _selecionarPrazo,

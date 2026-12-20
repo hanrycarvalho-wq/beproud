@@ -74,7 +74,6 @@ class BeProudRemoteViewsFactory(private val context: Context) : RemoteViewsServi
         val concluida = item.optBoolean("concluida", false)
         val tempoEstimado = item.optString("tempo_estimado", "")
 
-        // Mostra a linha divisória e o título CONCLUÍDAS apenas no primeiro item concluído
         if (position == primeiraConcluidaIndex) {
             views.setViewVisibility(R.id.item_section_header, View.VISIBLE)
             views.setTextViewText(R.id.item_section_title, "CONCLUÍDAS ($totalConcluidas)")
@@ -84,13 +83,12 @@ class BeProudRemoteViewsFactory(private val context: Context) : RemoteViewsServi
 
         views.setTextViewText(R.id.item_text, titulo)
 
-        // Exibe a estimativa de tempo se estiver preenchida
         if (tempoEstimado.isNotEmpty()) {
             views.setViewVisibility(R.id.item_tempo, View.VISIBLE)
             views.setTextViewText(R.id.item_tempo, tempoEstimado)
             views.setTextColor(
                 R.id.item_tempo,
-                if (concluida) 0xFF7B6B94.toInt() else 0xFFA78BFA.toInt()
+                if (concluida) 0xFF7B6B94.toInt() else 0xFFB3FFFFFF.toInt()
             )
         } else {
             views.setViewVisibility(R.id.item_tempo, View.GONE)
@@ -110,7 +108,6 @@ class BeProudRemoteViewsFactory(private val context: Context) : RemoteViewsServi
             views.setInt(R.id.item_text, "setPaintFlags", Paint.ANTI_ALIAS_FLAG)
         }
 
-        // FillInIntent para o clique no item da lista
         val fillIntent = Intent().apply {
             data = Uri.parse("beproud://toggle?id=$id")
         }

@@ -1,0 +1,28 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Fundo do círculo -->
+    <item android:id="@android:id/background">
+        <shape
+            android:shape="ring"
+            android:innerRadiusRatio="2.6"
+            android:thicknessRatio="14.0"
+            android:useLevel="false">
+            <solid android:color="#26FFFFFF" />
+        </shape>
+    </item>
+
+    <!-- Progresso roxo que vai sendo "comido" -->
+    <item android:id="@android:id/progress">
+        <rotate
+            android:fromDegrees="270"
+            android:toDegrees="270">
+            <shape
+                android:shape="ring"
+                android:innerRadiusRatio="2.6"
+                android:thicknessRatio="14.0"
+                android:useLevel="true">
+                <solid android:color="#8B5CF6" />
+            </shape>
+        </rotate>
+    </item>
+</layer-list>

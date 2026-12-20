@@ -1,5 +1,6 @@
 ﻿import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class TelaFoco extends StatefulWidget {
@@ -9,11 +10,10 @@ class TelaFoco extends StatefulWidget {
   State<TelaFoco> createState() => _TelaFocoState();
 }
 
-class _TelaFocoState extends State<TelaFoco> {
+class _TelaFocoState extends State<TelaFoco> with WidgetsBindingObserver {
   final _supabase = Supabase.instance.client;
   var _tarefasPendentes = [];
   dynamic _tarefaSelecionada;
-
   int _minutosEscolhidos = 25;
   int _segundosRestantes = 25 * 60;
   bool _rodando = false;
@@ -22,13 +22,126 @@ class _TelaFocoState extends State<TelaFoco> {
   @override
   void initState() {
     super.initState();
-    _carregarTarefasPendentes();
+    WidgetsBinding.instance.addObserver(this);
+    _inicializar();
+  }
+
+  Future<void> _inicializar() async {
+    await _carregarTarefasPendentes();
+    await _restaurarEstadoPomodoro();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _restaurarEstadoPomodoro();
+      if (!_rodando) _carregarTarefasPendentes();
+    }
+  }
+
+  Future<void> _restaurarEstadoPomodoro() async {
+    try {
+      final rodando = await HomeWidget.getWidgetData<bool>('pomo_rodando', defaultValue: false) ?? false;
+      final minutos = await HomeWidget.getWidgetData<int>('pomo_minutos', defaultValue: 25) ?? 25;
+      final segSalvos = await HomeWidget.getWidgetData<int>('pomo_seg_restantes', defaultValue: minutos * 60) ?? (minutos * 60);
+      final fimMsStr = await HomeWidget.getWidgetData<String>('pomo_fim_ms_str', defaultValue: '0') ?? '0';
+      final fimMs = int.tryParse(fimMsStr) ?? 0;
+
+      _timer?.cancel();
+
+      if (rodando && fimMs > 0) {
+        final agoraMs = DateTime.now().millisecondsSinceEpoch;
+        final restante = ((fimMs - agoraMs) / 1000).ceil();
+
+        if (restante > 0) {
+          if (mounted) {
+            setState(() {
+              _minutosEscolhidos = minutos.clamp(5, 60);
+              _segundosRestantes = restante;
+              _rodando = true;
+            });
+          }
+          _iniciarTickerLocal();
+        } else {
+          if (mounted) {
+            setState(() {
+              _minutosEscolhidos = minutos.clamp(5, 60);
+              _segundosRestantes = 0;
+              _rodando = false;
+            });
+          }
+          await _finalizarSessaoFoco(concluidoTotal: true);
+        }
+      } else {
+        if (mounted) {
+          setState(() {
+            _minutosEscolhidos = minutos.clamp(5, 60);
+            _segundosRestantes = segSalvos > 0 ? segSalvos : (minutos * 60);
+            _rodando = false;
+          });
+        }
+      }
+    } catch (_) {
+      // Se houver algum dado antigo incompatível, não fecha o app
+    }
+  }
+
+  Future<void> _salvarEstadoWidget({
+    required bool rodando,
+    required int minutos,
+    required int segRestantes,
+    required int fimMs,
+  }) async {
+    try {
+      await HomeWidget.saveWidgetData<bool>('pomo_rodando', rodando);
+      await HomeWidget.saveWidgetData<int>('pomo_minutos', minutos);
+      await HomeWidget.saveWidgetData<int>('pomo_seg_restantes', segRestantes);
+      // Salva como String para evitar crash de ClassCastException (int 32-bit vs long 64-bit)
+      await HomeWidget.saveWidgetData<String>('pomo_fim_ms_str', fimMs.toString());
+
+      if (_tarefaSelecionada != null) {
+        await HomeWidget.saveWidgetData<int>('pomo_tarefa_id', _tarefaSelecionada['id'] as int);
+        await HomeWidget.saveWidgetData<String>('pomo_tarefa_titulo', _tarefaSelecionada['titulo'].toString());
+      } else {
+        await HomeWidget.saveWidgetData<int>('pomo_tarefa_id', -1);
+        await HomeWidget.saveWidgetData<String>('pomo_tarefa_titulo', 'Foco livre');
+      }
+      await HomeWidget.updateWidget(androidName: 'BeProudPomodoroWidgetProvider');
+    } catch (_) {}
+  }
+
+  void _iniciarTickerLocal() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_segundosRestantes > 0) {
+        if (mounted) setState(() => _segundosRestantes--);
+      } else {
+        _finalizarSessaoFoco(concluidoTotal: true);
+      }
+    });
+  }
+
+  bool _ehDeHojeOuRecorrenteHoje(dynamic t, DateTime agora, DateTime inicioHoje) {
+    final criadaStr = t['criada_em']?.toString();
+    final dt = criadaStr != null ? DateTime.tryParse(criadaStr)?.toLocal() : null;
+    if (dt != null && !dt.isBefore(inicioHoje)) return true;
+
+    final recorrencia = (t['recorrencia'] ?? 'nenhuma').toString();
+    final diaSemanaHoje = agora.weekday;
+    if (recorrencia == 'diaria') return true;
+    if (recorrencia == 'uteis') return diaSemanaHoje >= 1 && diaSemanaHoje <= 5;
+    if (recorrencia == 'personalizada' && t['dias_semana'] is List) {
+      final dias = (t['dias_semana'] as List).map((e) => e as int).toList();
+      return dias.contains(diaSemanaHoje);
+    }
+    return dt == null;
   }
 
   Future<void> _carregarTarefasPendentes() async {
@@ -41,11 +154,23 @@ class _TelaFocoState extends State<TelaFoco> {
           .eq('concluida', false)
           .order('criada_em', ascending: false);
 
+      final agora = DateTime.now();
+      final inicioHoje = DateTime(agora.year, agora.month, agora.day);
+      final apenasHoje = dados
+          .where((t) => _ehDeHojeOuRecorrenteHoje(t, agora, inicioHoje))
+          .toList();
+
       if (mounted) {
         setState(() {
-          _tarefasPendentes = dados;
+          _tarefasPendentes = apenasHoje;
           if (_tarefasPendentes.isNotEmpty) {
-            _tarefaSelecionada = _tarefasPendentes.first;
+            final aindaExiste = _tarefaSelecionada != null &&
+                _tarefasPendentes.any((t) => t['id'] == _tarefaSelecionada['id']);
+            if (!aindaExiste) {
+              _tarefaSelecionada = _tarefasPendentes.first;
+            }
+          } else {
+            _tarefaSelecionada = null;
           }
         });
       }
@@ -58,72 +183,162 @@ class _TelaFocoState extends State<TelaFoco> {
       _minutosEscolhidos = minutos;
       _segundosRestantes = minutos * 60;
     });
+    _salvarEstadoWidget(
+      rodando: false,
+      minutos: _minutosEscolhidos,
+      segRestantes: _segundosRestantes,
+      fimMs: 0,
+    );
   }
 
   void _alternarTimer() {
     if (_rodando) {
       _timer?.cancel();
       setState(() => _rodando = false);
+      _salvarEstadoWidget(
+        rodando: false,
+        minutos: _minutosEscolhidos,
+        segRestantes: _segundosRestantes,
+        fimMs: 0,
+      );
     } else {
+      if (_segundosRestantes <= 0) _segundosRestantes = _minutosEscolhidos * 60;
+      final fimMs = DateTime.now().millisecondsSinceEpoch + (_segundosRestantes * 1000);
       setState(() => _rodando = true);
-      _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-        if (_segundosRestantes > 0) {
-          setState(() => _segundosRestantes--);
-        } else {
-          _finalizarSessaoFoco();
-        }
-      });
+      _salvarEstadoWidget(
+        rodando: true,
+        minutos: _minutosEscolhidos,
+        segRestantes: _segundosRestantes,
+        fimMs: fimMs,
+      );
+      _iniciarTickerLocal();
+    }
+  }
+
+  Future<void> _confirmarEncerramento() async {
+    final totalSegundos = _minutosEscolhidos * 60;
+    final segundosDecorridos = totalSegundos - _segundosRestantes;
+
+    if (segundosDecorridos <= 0) {
+      _resetarTimer();
+      return;
+    }
+
+    final proporcao = (segundosDecorridos / totalSegundos).clamp(0.0, 1.0);
+    final xpProporcional = (25 * proporcao).round();
+    final minDecorridos = (segundosDecorridos / 60).floor();
+
+    final estavaRodando = _rodando;
+    if (estavaRodando) {
+      _timer?.cancel();
+      setState(() => _rodando = false);
+    }
+
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF251742),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text(
+          'Encerrar Pomodoro?',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          'Você já focou por ${minDecorridos > 0 ? '$minDecorridos min' : 'menos de 1 min'}.\n\n'
+          'Se encerrar agora, receberá +$xpProporcional XP proporcionais ao tempo corrido.',
+          style: const TextStyle(color: Color(0xFFE2D9F3), fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Continuar focando', style: TextStyle(color: Color(0xFFA78BFA))),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Encerrar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmar == true) {
+      await _finalizarSessaoFoco(concluidoTotal: false);
+    } else if (estavaRodando) {
+      _alternarTimer();
     }
   }
 
   void _resetarTimer() {
     _timer?.cancel();
     setState(() {
-      _rodando = false;
       _segundosRestantes = _minutosEscolhidos * 60;
+      _rodando = false;
     });
+    _salvarEstadoWidget(
+      rodando: false,
+      minutos: _minutosEscolhidos,
+      segRestantes: _segundosRestantes,
+      fimMs: 0,
+    );
   }
 
-  Future<void> _finalizarSessaoFoco() async {
+  Future<void> _finalizarSessaoFoco({required bool concluidoTotal}) async {
     _timer?.cancel();
     setState(() => _rodando = false);
 
-    final minutosFocados = ((_minutosEscolhidos * 60 - _segundosRestantes) / 60).ceil();
-    final tempoRegistrar = minutosFocados > 0 ? minutosFocados : _minutosEscolhidos;
+    final totalSegundos = _minutosEscolhidos * 60;
+    final segundosDecorridos = concluidoTotal ? totalSegundos : (totalSegundos - _segundosRestantes);
+
+    if (segundosDecorridos <= 0) {
+      _resetarTimer();
+      return;
+    }
+
+    final proporcao = (segundosDecorridos / totalSegundos).clamp(0.0, 1.0);
+    final xpGanho = concluidoTotal ? 25 : (25 * proporcao).round();
+    final minutosRegistrar = (segundosDecorridos / 60).ceil();
 
     try {
       final userId = _supabase.auth.currentUser!.id;
 
-      // 1. Atualiza tempo focado na tarefa selecionada (se houver)
       if (_tarefaSelecionada != null) {
         final tempoAtual = (_tarefaSelecionada['tempo_focado_minutos'] ?? 0) as int;
         await _supabase
             .from('tarefas')
-            .update({'tempo_focado_minutos': tempoAtual + tempoRegistrar})
+            .update({'tempo_focado_minutos': tempoAtual + minutosRegistrar})
             .eq('id', _tarefaSelecionada['id']);
       }
 
-      // 2. Soma +25 XP no perfil
-      final perfil = await _supabase
-          .from('perfis')
-          .select('xp_semanal')
-          .eq('id', userId)
-          .single();
-
-      final xpAtual = (perfil['xp_semanal'] ?? 0) as int;
-      await _supabase
-          .from('perfis')
-          .update({'xp_semanal': xpAtual + 25})
-          .eq('id', userId);
+      if (xpGanho > 0) {
+        final perfil = await _supabase
+            .from('perfis')
+            .select('xp_semanal')
+            .eq('id', userId)
+            .single();
+        final xpAtual = (perfil['xp_semanal'] ?? 0) as int;
+        await _supabase
+            .from('perfis')
+            .update({'xp_semanal': xpAtual + xpGanho})
+            .eq('id', userId);
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Sessão concluída! +$tempoRegistrar min registrados e +25 XP!'),
-            backgroundColor: const Color(0xFF10B981),
+            content: Text(
+              concluidoTotal
+                  ? 'Sessão concluída! +$minutosRegistrar min registrados e +$xpGanho XP!'
+                  : 'Sessão encerrada! +$minutosRegistrar min registrados e +$xpGanho XP proporcionais.',
+            ),
+            backgroundColor: concluidoTotal ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
           ),
         );
       }
+
       _resetarTimer();
       _carregarTarefasPendentes();
     } catch (e) {
@@ -145,6 +360,7 @@ class _TelaFocoState extends State<TelaFoco> {
   Widget build(BuildContext context) {
     final totalSegundos = _minutosEscolhidos * 60;
     final progresso = totalSegundos > 0 ? _segundosRestantes / totalSegundos : 0.0;
+    final iniciou = _segundosRestantes < totalSegundos;
 
     return Scaffold(
       appBar: AppBar(
@@ -163,7 +379,6 @@ class _TelaFocoState extends State<TelaFoco> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                // Seletor de Tarefa alvo
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                   decoration: BoxDecoration(
@@ -174,7 +389,7 @@ class _TelaFocoState extends State<TelaFoco> {
                       ? const Padding(
                           padding: EdgeInsets.symmetric(vertical: 12),
                           child: Text(
-                            'Foco livre (nenhuma tarefa pendente)',
+                            'Foco livre (nenhuma tarefa pendente hoje)',
                             style: TextStyle(color: Color(0xFFE2D9F3)),
                           ),
                         )
@@ -196,13 +411,19 @@ class _TelaFocoState extends State<TelaFoco> {
                             }).toList(),
                             onChanged: _rodando
                                 ? null
-                                : (nova) => setState(() => _tarefaSelecionada = nova),
+                                : (nova) {
+                                    setState(() => _tarefaSelecionada = nova);
+                                    _salvarEstadoWidget(
+                                      rodando: _rodando,
+                                      minutos: _minutosEscolhidos,
+                                      segRestantes: _segundosRestantes,
+                                      fimMs: 0,
+                                    );
+                                  },
                           ),
                         ),
                 ),
                 const SizedBox(height: 36),
-
-                // Círculo do Cronômetro
                 Stack(
                   alignment: Alignment.center,
                   children: [
@@ -230,7 +451,7 @@ class _TelaFocoState extends State<TelaFoco> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          _rodando ? 'Mantenha o foco!' : 'Pronto para começar',
+                          _rodando ? 'Mantenha o foco!' : (iniciou ? 'Pausado' : 'Pronto para começar'),
                           style: const TextStyle(color: Color(0xFFA78BFA), fontSize: 14),
                         ),
                       ],
@@ -238,8 +459,6 @@ class _TelaFocoState extends State<TelaFoco> {
                   ],
                 ),
                 const SizedBox(height: 28),
-
-                // Slider de 5 em 5 minutos até 60 minutos
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
@@ -273,7 +492,7 @@ class _TelaFocoState extends State<TelaFoco> {
                         label: '$_minutosEscolhidos min',
                         activeColor: const Color(0xFF8B5CF6),
                         inactiveColor: Colors.white12,
-                        onChanged: _rodando
+                        onChanged: (_rodando || iniciou)
                             ? null
                             : (valor) => _definirTempo(valor.round()),
                       ),
@@ -281,8 +500,6 @@ class _TelaFocoState extends State<TelaFoco> {
                   ),
                 ),
                 const SizedBox(height: 16),
-
-                // Atalhos rápidos
                 Wrap(
                   alignment: WrapAlignment.center,
                   spacing: 8,
@@ -292,7 +509,7 @@ class _TelaFocoState extends State<TelaFoco> {
                     return ChoiceChip(
                       label: Text('$min min'),
                       selected: ativo,
-                      onSelected: (_) => _definirTempo(min),
+                      onSelected: iniciou ? null : (_) => _definirTempo(min),
                       selectedColor: const Color(0xFF8B5CF6),
                       backgroundColor: const Color(0xFF251742),
                       labelStyle: TextStyle(
@@ -304,8 +521,6 @@ class _TelaFocoState extends State<TelaFoco> {
                   }).toList(),
                 ),
                 const SizedBox(height: 28),
-
-                // Controles Iniciar / Pausar e Resetar
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -319,32 +534,28 @@ class _TelaFocoState extends State<TelaFoco> {
                       ),
                       icon: Icon(_rodando ? Icons.pause : Icons.play_arrow, size: 26),
                       label: Text(
-                        _rodando ? 'Pausar' : 'Iniciar Foco',
+                        _rodando ? 'Pausar' : (iniciou ? 'Retomar' : 'Iniciar Foco'),
                         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    IconButton(
-                      tooltip: 'Reiniciar tempo',
-                      onPressed: _resetarTimer,
-                      style: IconButton.styleFrom(
-                        backgroundColor: const Color(0xFF251742),
-                        padding: const EdgeInsets.all(14),
+                    if (iniciou) ...[
+                      const SizedBox(width: 12),
+                      OutlinedButton.icon(
+                        onPressed: _confirmarEncerramento,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.redAccent,
+                          side: const BorderSide(color: Colors.redAccent),
+                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
+                        icon: const Icon(Icons.stop_circle_outlined, size: 22),
+                        label: const Text(
+                          'Encerrar',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
                       ),
-                      icon: const Icon(Icons.refresh, color: Color(0xFFE2D9F3)),
-                    ),
+                    ],
                   ],
-                ),
-                const SizedBox(height: 16),
-
-                // Botão para concluir sessão antecipadamente e resgatar XP
-                TextButton.icon(
-                  onPressed: _finalizarSessaoFoco,
-                  icon: const Icon(Icons.check_circle_outline, color: Color(0xFF10B981)),
-                  label: const Text(
-                    'Concluir sessão agora (+25 XP)',
-                    style: TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.w600),
-                  ),
                 ),
               ],
             ),

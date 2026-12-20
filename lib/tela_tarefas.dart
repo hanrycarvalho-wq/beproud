@@ -12,7 +12,7 @@ class TelaTarefas extends StatefulWidget {
   State<TelaTarefas> createState() => _TelaTarefasState();
 }
 
-class _TelaTarefasState extends State<TelaTarefas> {
+class _TelaTarefasState extends State<TelaTarefas> with WidgetsBindingObserver {
   final _supabase = Supabase.instance.client;
   var _tarefas = [];
   bool _carregando = true;
@@ -24,7 +24,37 @@ class _TelaTarefasState extends State<TelaTarefas> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _carregarTarefas();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _carregarTarefas();
+    }
+  }
+
+  bool _ehDeHojeOuRecorrenteHoje(dynamic t, DateTime agora, DateTime inicioHoje) {
+    final criadaStr = t['criada_em']?.toString();
+    final dt = criadaStr != null ? DateTime.tryParse(criadaStr)?.toLocal() : null;
+    if (dt != null && !dt.isBefore(inicioHoje)) return true;
+
+    final recorrencia = (t['recorrencia'] ?? 'nenhuma').toString();
+    final diaSemanaHoje = agora.weekday; // 1=Seg ... 7=Dom
+    if (recorrencia == 'diaria') return true;
+    if (recorrencia == 'uteis') return diaSemanaHoje >= 1 && diaSemanaHoje <= 5;
+    if (recorrencia == 'personalizada' && t['dias_semana'] is List) {
+      final dias = (t['dias_semana'] as List).map((e) => e as int).toList();
+      return dias.contains(diaSemanaHoje);
+    }
+    return dt == null;
   }
 
   Future<void> _carregarTarefas() async {
@@ -63,16 +93,17 @@ class _TelaTarefasState extends State<TelaTarefas> {
     return '${min}min';
   }
 
+  String _dataHojeIso(DateTime agora) {
+    return '${agora.year.toString().padLeft(4, '0')}-${agora.month.toString().padLeft(2, '0')}-${agora.day.toString().padLeft(2, '0')}';
+  }
+
   Future<void> _atualizarWidgetAndroid(List<dynamic> todasTarefas) async {
     try {
       final agora = DateTime.now();
       final inicioHoje = DateTime(agora.year, agora.month, agora.day);
-      final hoje = todasTarefas.where((t) {
-        final criadaStr = t['criada_em']?.toString();
-        final dt = criadaStr != null ? DateTime.tryParse(criadaStr)?.toLocal() : null;
-        if (dt == null) return true;
-        return !dt.isBefore(inicioHoje);
-      }).toList();
+      final hoje = todasTarefas
+          .where((t) => _ehDeHojeOuRecorrenteHoje(t, agora, inicioHoje))
+          .toList();
 
       final jsonStr = jsonEncode(
         hoje.map((t) => {
@@ -83,6 +114,7 @@ class _TelaTarefasState extends State<TelaTarefas> {
         }).toList(),
       );
 
+      await HomeWidget.saveWidgetData<String>('tarefas_hoje_data', _dataHojeIso(agora));
       await HomeWidget.saveWidgetData<String>('tarefas_hoje', jsonStr);
       await HomeWidget.updateWidget(androidName: 'BeProudWidgetProvider');
     } catch (_) {}
@@ -173,10 +205,7 @@ class _TelaTarefasState extends State<TelaTarefas> {
     final agora = DateTime.now();
     final inicioHoje = DateTime(agora.year, agora.month, agora.day);
     final tarefasPorData = _tarefas.where((t) {
-      final criadaStr = t['criada_em']?.toString();
-      final dt = criadaStr != null ? DateTime.tryParse(criadaStr)?.toLocal() : null;
-      if (dt == null) return !_verAnteriores;
-      final ehDeHoje = !dt.isBefore(inicioHoje);
+      final ehDeHoje = _ehDeHojeOuRecorrenteHoje(t, agora, inicioHoje);
       return _verAnteriores ? !ehDeHoje : ehDeHoje;
     }).toList();
 
@@ -303,6 +332,7 @@ class _TelaTarefasState extends State<TelaTarefas> {
                           final corPrio = _corPrioridade(tarefa['prioridade'] ?? 'Baixa');
                           final dataTexto = _formatarData(tarefa['prazo']?.toString());
                           final tempoTexto = _formatarEstimativa(tarefa['tempo_estimado_minutos']);
+                          final recorrente = (tarefa['recorrencia'] ?? 'nenhuma') != 'nenhuma';
 
                           return Card(
                             color: const Color(0xFF251742),
@@ -389,6 +419,8 @@ class _TelaTarefasState extends State<TelaTarefas> {
                                           ),
                                         ],
                                       ),
+                                    if (recorrente)
+                                      const Icon(Icons.repeat, size: 14, color: Color(0xFF38BDF8)),
                                     if (tarefa['publica'] == true)
                                       const Icon(Icons.public, size: 14, color: Color(0xFFE2D9F3)),
                                   ],
