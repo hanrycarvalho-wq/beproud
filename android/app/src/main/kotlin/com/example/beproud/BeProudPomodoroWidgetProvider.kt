@@ -401,7 +401,7 @@ class BeProudPomodoroWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.pomo_chronometer, View.GONE)
             views.setViewVisibility(R.id.pomo_timer_static, View.VISIBLE)
             views.setTextViewText(R.id.pomo_timer_static, "$mm:$ss")
-            views.setTextViewText(R.id.pomo_btn_toggle, "INICIAR")
+            views.setTextViewText(R.id.pomo_btn_toggle, if (segMostrar in 1 until totalSeg) "RETOMAR" else "INICIAR")
             views.setInt(R.id.pomo_btn_toggle, "setBackgroundColor", 0xFF8B5CF6.toInt())
 
             views.setTextColor(R.id.pomo_btn_prev_task, 0xFFFFFFFF.toInt())
@@ -418,3 +418,4 @@ class BeProudPomodoroWidgetProvider : AppWidgetProvider() {
         appWidgetManager.updateAppWidget(appWidgetId, views)
     }
 }
+

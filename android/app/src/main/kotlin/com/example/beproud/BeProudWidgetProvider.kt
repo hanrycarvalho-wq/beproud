@@ -81,3 +81,4 @@ class BeProudWidgetProvider : AppWidgetProvider() {
     }
 }
 
+

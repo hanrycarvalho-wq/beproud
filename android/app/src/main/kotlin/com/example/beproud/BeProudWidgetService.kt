@@ -9,6 +9,9 @@ import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class BeProudWidgetService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
@@ -31,7 +34,13 @@ class BeProudRemoteViewsFactory(private val context: Context) : RemoteViewsServi
 
     private fun carregarDados() {
         val prefs = context.getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE)
-        val jsonString = prefs.getString("tarefas_hoje", "[]") ?: "[]"
+        val dataSalva = prefs.getString("tarefas_hoje_data", "") ?: ""
+        val dataHoje = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        val jsonString = if (dataSalva == dataHoje) {
+            prefs.getString("tarefas_hoje", "[]") ?: "[]"
+        } else {
+            "[]"
+        }
 
         val todas = try {
             JSONArray(jsonString)
@@ -121,3 +130,4 @@ class BeProudRemoteViewsFactory(private val context: Context) : RemoteViewsServi
     override fun getItemId(position: Int): Long = itens[position].optInt("id", position).toLong()
     override fun hasStableIds(): Boolean = true
 }
+

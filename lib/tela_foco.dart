@@ -1,4 +1,5 @@
-﻿import 'dart:async';
+﻿import 'sincronia_foco.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -309,7 +310,7 @@ class _TelaFocoState extends State<TelaFoco> with WidgetsBindingObserver {
         final tempoAtual = (_tarefaSelecionada['tempo_focado_minutos'] ?? 0) as int;
         await _supabase
             .from('tarefas')
-            .update({'tempo_focado_minutos': tempoAtual + minutosRegistrar})
+            .update({'tempo_focado_minutos': tempoAtual + minutosRegistrar, if (concluidoTotal) 'concluida': true})
             .eq('id', _tarefaSelecionada['id']);
       }
 
@@ -565,3 +566,4 @@ class _TelaFocoState extends State<TelaFoco> with WidgetsBindingObserver {
     );
   }
 }
+

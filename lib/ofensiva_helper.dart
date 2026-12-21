@@ -43,3 +43,4 @@ Future<void> registrarAtividadeOfensiva(SupabaseClient client, {int xpExtra = 0}
     }).eq('id', userId);
   } catch (_) {}
 }
+

@@ -1,4 +1,5 @@
-﻿import 'dart:convert';
+﻿import 'ofensiva_helper.dart';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -68,6 +69,32 @@ class _TelaTarefasState extends State<TelaTarefas> with WidgetsBindingObserver {
           .order('concluida', ascending: true)
           .order('criada_em', ascending: false);
 
+      final agoraReset = DateTime.now();
+      final hojeResetStr = _dataHojeIso(agoraReset);
+      final ultimoReset = await HomeWidget.getWidgetData<String>('ultimo_reset_recorrentes', defaultValue: '') ?? '';
+      if (ultimoReset != hojeResetStr) {
+        final idsParaResetar = <int>[];
+        for (final t in dados) {
+          final rec = (t['recorrencia'] ?? 'nenhuma').toString();
+          if (rec != 'nenhuma' && t['concluida'] == true) {
+            idsParaResetar.add(t['id'] as int);
+            t['concluida'] = false;
+            final tit = (t['titulo'] ?? '').toString();
+            final m = RegExp(r'\[\d+/(\d+)\]$').firstMatch(tit);
+            if (m != null) {
+              final total = m.group(1);
+              final novoTit = tit.replaceFirst(RegExp(r'\[\d+/\d+\]$'), '[0/$total]');
+              t['titulo'] = novoTit;
+              await _supabase.from('tarefas').update({'concluida': false, 'titulo': novoTit}).eq('id', t['id']);
+            }
+          }
+        }
+        if (idsParaResetar.isNotEmpty) {
+          await _supabase.from('tarefas').update({'concluida': false}).inFilter('id', idsParaResetar);
+        }
+        await HomeWidget.saveWidgetData<String>('ultimo_reset_recorrentes', hojeResetStr);
+      }
+
       if (mounted) {
         setState(() => _tarefas = dados);
         await _atualizarWidgetAndroid(dados);
@@ -117,6 +144,7 @@ class _TelaTarefasState extends State<TelaTarefas> with WidgetsBindingObserver {
       await HomeWidget.saveWidgetData<String>('tarefas_hoje_data', _dataHojeIso(agora));
       await HomeWidget.saveWidgetData<String>('tarefas_hoje', jsonStr);
       await HomeWidget.updateWidget(androidName: 'BeProudWidgetProvider');
+      await HomeWidget.updateWidget(androidName: 'BeProudPomodoroWidgetProvider');
     } catch (_) {}
   }
 
@@ -133,6 +161,50 @@ class _TelaTarefasState extends State<TelaTarefas> with WidgetsBindingObserver {
   }
 
   Future<void> _alternarConclusao(dynamic tarefa) async {
+    final tituloAtual = (tarefa['titulo'] ?? '').toString().trim();
+    final matchBloco = RegExp(r'\[(\d+)/(\d+)\]$').firstMatch(tituloAtual);
+    final concluidaAtual = tarefa['concluida'] == true;
+
+    if (matchBloco != null && !concluidaAtual) {
+      final feito = int.parse(matchBloco.group(1)!);
+      final total = int.parse(matchBloco.group(2)!);
+      final proximo = feito + 1;
+      final novoTitulo = tituloAtual.replaceFirst(RegExp(r'\[\d+/\d+\]$'), '[$proximo/$total]');
+      final concluiuTudo = proximo >= total;
+
+      try {
+        await _supabase.from('tarefas').update({
+          'titulo': novoTitulo,
+          'concluida': concluiuTudo,
+        }).eq('id', tarefa['id']);
+
+        if (concluiuTudo) {
+          final userId = _supabase.auth.currentUser!.id;
+          final perfil = await _supabase.from('perfis').select('xp_semanal').eq('id', userId).single();
+          final xpAtual = (perfil['xp_semanal'] ?? 0) as int;
+          await _supabase.from('perfis').update({'xp_semanal': xpAtual + 15}).eq('id', userId);
+        }
+
+        await registrarAtividadeOfensiva(_supabase);
+        await _carregarTarefas();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(concluiuTudo ? 'Tarefa finalizada ($proximo/$total)! +15 XP' : 'Bloco concluído: $proximo/$total'),
+              backgroundColor: concluiuTudo ? const Color(0xFF10B981) : const Color(0xFF8B5CF6),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Erro ao atualizar: $e'), backgroundColor: Colors.redAccent),
+          );
+        }
+      }
+      return;
+    }
     final novoStatus = !(tarefa['concluida'] as bool);
     final userId = _supabase.auth.currentUser!.id;
     try {
@@ -156,6 +228,7 @@ class _TelaTarefasState extends State<TelaTarefas> with WidgetsBindingObserver {
           .eq('id', userId);
 
       await _carregarTarefas();
+      if (novoStatus) await registrarAtividadeOfensiva(_supabase);
       if (mounted && novoStatus) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -239,7 +312,7 @@ class _TelaTarefasState extends State<TelaTarefas> with WidgetsBindingObserver {
             child: Text(
               pendentes == 0
                   ? 'Tudo em dia por aqui!'
-                  : 'Você tem $pendentes ${pendentes == 1 ? 'tarefa pendente' : 'tarefas pendentes'}',
+                  : (_verAnteriores ? '$pendentes ${pendentes == 1 ? 'tarefa não concluída anteriormente' : 'tarefas não concluídas anteriormente'}' : 'Você tem $pendentes ${pendentes == 1 ? 'tarefa pendente' : 'tarefas pendentes'}'),
               style: const TextStyle(color: Color(0xFFE2D9F3), fontSize: 15),
             ),
           ),
@@ -448,3 +521,8 @@ class _TelaTarefasState extends State<TelaTarefas> with WidgetsBindingObserver {
     );
   }
 }
+
+
+
+
+

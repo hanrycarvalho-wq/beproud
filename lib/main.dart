@@ -29,10 +29,28 @@ Future<void> widgetBackgroundCallback(Uri? uri) async {
     final minReg = (seg / 60).ceil();
 
     try {
-      if (tarefaId > 0) {
+            if (tarefaId > 0) {
         final t = await client.from('tarefas').select('tempo_focado_minutos').eq('id', tarefaId).single();
         final tempoAtual = (t['tempo_focado_minutos'] ?? 0) as int;
-        await client.from('tarefas').update({'tempo_focado_minutos': tempoAtual + minReg}).eq('id', tarefaId);
+        final concluiuPomo = seg >= total;
+        final updateData = <String, dynamic>{
+          'tempo_focado_minutos': tempoAtual + minReg,
+          if (concluiuPomo) 'concluida': true,
+        };
+        await client.from('tarefas').update(updateData).eq('id', tarefaId);
+
+        if (concluiuPomo) {
+          final rawJson = await HomeWidget.getWidgetData<String>('tarefas_hoje', defaultValue: '[]') ?? '[]';
+          final List<dynamic> lista = jsonDecode(rawJson);
+          for (final item in lista) {
+            if (item['id'] == tarefaId) {
+              item['concluida'] = true;
+              break;
+            }
+          }
+          await HomeWidget.saveWidgetData<String>('tarefas_hoje', jsonEncode(lista));
+          await HomeWidget.updateWidget(androidName: 'BeProudWidgetProvider');
+        }
       }
       final userId = client.auth.currentUser?.id;
       if (userId != null && xpGanho > 0) {
@@ -290,4 +308,5 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 }
+
 

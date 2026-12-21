@@ -17,6 +17,7 @@ class ModalTarefa extends StatefulWidget {
 }
 
 class _ModalTarefaState extends State<ModalTarefa> {
+  int _blocos = 1;
   final _supabase = Supabase.instance.client;
   final _tituloController = TextEditingController();
   final _tempoController = TextEditingController();
@@ -165,6 +166,10 @@ class _ModalTarefaState extends State<ModalTarefa> {
             .update(dados)
             .eq('id', widget.tarefaExistente['id']);
       } else {
+        if (_blocos > 1) {
+          final tituloBase = (dados['titulo'] ?? '').toString().trim();
+          dados['titulo'] = '$tituloBase [0/$_blocos]';
+        }
         await _supabase.from('tarefas').insert(dados);
       }
 
@@ -348,6 +353,7 @@ class _ModalTarefaState extends State<ModalTarefa> {
               ),
             ),
             const SizedBox(height: 20),
+            const Divider(height: 28, color: Colors.white12),
             const Text(
               'Prioridade',
               style: TextStyle(color: Color(0xFFE2D9F3), fontWeight: FontWeight.w600),
@@ -383,6 +389,7 @@ class _ModalTarefaState extends State<ModalTarefa> {
               }).toList(),
             ),
             const SizedBox(height: 20),
+            const Divider(height: 28, color: Colors.white12),
             const Text(
               'Repetição',
               style: TextStyle(color: Color(0xFFE2D9F3), fontWeight: FontWeight.w600),
@@ -432,40 +439,7 @@ class _ModalTarefaState extends State<ModalTarefa> {
                 }).toList(),
               ),
             ],
-            const SizedBox(height: 20),
-            InkWell(
-              onTap: _selecionarPrazo,
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF251742),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.calendar_today, color: Color(0xFFA78BFA), size: 20),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        _prazo == null
-                            ? 'Definir prazo (opcional)'
-                            : 'Prazo: ${_prazo!.day.toString().padLeft(2, '0')}/${_prazo!.month.toString().padLeft(2, '0')}/${_prazo!.year}',
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                    ),
-                    if (_prazo != null)
-                      IconButton(
-                        icon: const Icon(Icons.clear, color: Colors.white54, size: 18),
-                        onPressed: () => setState(() => _prazo = null),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
+            const Divider(height: 28, color: Colors.white12),
             Row(
               children: [
                 Expanded(
@@ -538,6 +512,33 @@ class _ModalTarefaState extends State<ModalTarefa> {
               ),
             ),
             const SizedBox(height: 24),
+            if (!_modoEdicao) ...[
+              const SizedBox(height: 12),
+              const Divider(height: 28, color: Colors.white12),
+            const Text(
+                'Fracionar em blocos (ex: Parte 1 de 3)',
+                style: TextStyle(color: Color(0xFFE2D9F3), fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [1, 2, 3, 4, 5].map((qtd) {
+                  final selecionado = _blocos == qtd;
+                  return ChoiceChip(
+                    label: Text(qtd == 1 ? '1x (Normal)' : '${qtd}x'),
+                    selected: selecionado,
+                    onSelected: (_) => setState(() => _blocos = qtd),
+                    selectedColor: const Color(0xFF8B5CF6),
+                    backgroundColor: const Color(0xFF251742),
+                    labelStyle: TextStyle(
+                      color: selecionado ? Colors.white : const Color(0xFFE2D9F3),
+                      fontWeight: FontWeight.bold,
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+            ],
             ElevatedButton(
               onPressed: _salvando ? null : _salvarTarefa,
               style: ElevatedButton.styleFrom(
@@ -565,3 +566,7 @@ class _ModalTarefaState extends State<ModalTarefa> {
     );
   }
 }
+
+
+
+

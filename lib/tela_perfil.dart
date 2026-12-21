@@ -375,9 +375,29 @@ class _TelaPerfilState extends State<TelaPerfil> {
                   _badgeConquista('Primeiro Passo', 'Conclua pelo menos 1 tarefa', Icons.star, _tarefasConcluidas >= 1),
                   _badgeConquista('Mente Focada', 'Acumule 25 minutos no Modo Foco', Icons.psychology, _minutosFocados >= 25),
                   _badgeConquista('Produtividade em Alta', 'Alcance 100 XP semanais', Icons.emoji_events, _xpSemanal >= 100),
+                    // Tarefas
+                    _badgeConquista('No Ritmo', 'Conclua 5 tarefas', Icons.task_alt, _tarefasConcluidas >= 5),
+                    _badgeConquista('Executor', 'Conclua 15 tarefas', Icons.check_circle, _tarefasConcluidas >= 15),
+                    _badgeConquista('Incansável', 'Conclua 30 tarefas', Icons.verified, _tarefasConcluidas >= 30),
+                    _badgeConquista('Máquina de Fazer', 'Conclua 50 tarefas', Icons.military_tech, _tarefasConcluidas >= 50),
+                    _badgeConquista('Centurião', 'Conclua 100 tarefas', Icons.workspace_premium, _tarefasConcluidas >= 100),
+                    // Tempo de Foco
+                    _badgeConquista('Imersão', 'Acumule 60 minutos no Modo Foco', Icons.timer, _minutosFocados >= 60),
+                    _badgeConquista('Fluxo Profundo', 'Acumule 180 minutos (3h) de foco', Icons.self_improvement, _minutosFocados >= 180),
+                    _badgeConquista('Maratonista', 'Acumule 300 minutos (5h) de foco', Icons.bolt, _minutosFocados >= 300),
+                    _badgeConquista('Lenda do Foco', 'Acumule 600 minutos (10h) de foco', Icons.auto_awesome, _minutosFocados >= 600),
+                    // Ofensiva (Dias seguidos)
+                    _badgeConquista('Faísca', 'Alcance 3 dias seguidos de ofensiva', Icons.local_fire_department, _diasSeguidos >= 3),
+                    _badgeConquista('Semana de Ouro', 'Alcance 7 dias seguidos de ofensiva', Icons.whatshot, _diasSeguidos >= 7),
+                    _badgeConquista('Hábito de Aço', 'Alcance 14 dias seguidos de ofensiva', Icons.shield, _diasSeguidos >= 14),
+                    _badgeConquista('Disciplina Pura', 'Alcance 30 dias seguidos de ofensiva', Icons.diamond_outlined, _diasSeguidos >= 30),
+                    // XP Semanal
+                    _badgeConquista('Elite Semanal', 'Alcance 300 XP semanais', Icons.trending_up, _xpSemanal >= 300),
+                    _badgeConquista('Imparável', 'Alcance 500 XP semanais', Icons.rocket_launch, _xpSemanal >= 500),
                 ],
               ),
             ),
     );
   }
 }
+
