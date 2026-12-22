@@ -54,6 +54,7 @@ class BeProudPomodoroWidgetProvider : AppWidgetProvider() {
         val editor = prefs.edit()
 
         val rodando = prefs.getBoolean("pomo_rodando", false)
+        val emDescanso = prefs.getBoolean("pomo_em_descanso", false)
         var minutos = prefs.getInt("pomo_minutos", 25)
         var segRestantes = prefs.getInt("pomo_seg_restantes", minutos * 60)
         val fimMs = prefs.getString("pomo_fim_ms_str", "0")?.toLongOrNull() ?: 0L
@@ -365,6 +366,7 @@ class BeProudPomodoroWidgetProvider : AppWidgetProvider() {
     ) {
         val prefs = context.getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE)
         val rodando = prefs.getBoolean("pomo_rodando", false)
+        val emDescanso = prefs.getBoolean("pomo_em_descanso", false)
         val minutos = prefs.getInt("pomo_minutos", 25)
         val totalSeg = (minutos * 60).coerceAtLeast(1)
         val segRestantes = prefs.getInt("pomo_seg_restantes", totalSeg)
@@ -418,4 +420,5 @@ class BeProudPomodoroWidgetProvider : AppWidgetProvider() {
         appWidgetManager.updateAppWidget(appWidgetId, views)
     }
 }
+
 

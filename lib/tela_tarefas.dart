@@ -1,4 +1,5 @@
-﻿import 'ofensiva_helper.dart';
+﻿import 'banco_local.dart';
+import 'ofensiva_helper.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
@@ -131,20 +132,7 @@ class _TelaTarefasState extends State<TelaTarefas> with WidgetsBindingObserver {
       final hoje = todasTarefas
           .where((t) => _ehDeHojeOuRecorrenteHoje(t, agora, inicioHoje))
           .toList();
-
-      final jsonStr = jsonEncode(
-        hoje.map((t) => {
-          'id': t['id'],
-          'titulo': t['titulo'],
-          'concluida': t['concluida'] == true,
-          'tempo_estimado': _formatarEstimativa(t['tempo_estimado_minutos']),
-        }).toList(),
-      );
-
-      await HomeWidget.saveWidgetData<String>('tarefas_hoje_data', _dataHojeIso(agora));
-      await HomeWidget.saveWidgetData<String>('tarefas_hoje', jsonStr);
-      await HomeWidget.updateWidget(androidName: 'BeProudWidgetProvider');
-      await HomeWidget.updateWidget(androidName: 'BeProudPomodoroWidgetProvider');
+      await BancoLocal.salvarTarefasHoje(hoje);
     } catch (_) {}
   }
 
@@ -521,6 +509,8 @@ class _TelaTarefasState extends State<TelaTarefas> with WidgetsBindingObserver {
     );
   }
 }
+
+
 
 
 

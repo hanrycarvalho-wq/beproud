@@ -25,6 +25,7 @@ class _TelaPerfilState extends State<TelaPerfil> {
   int _semanaTotalTarefas = 0;
   int _semanaConcluidas = 0;
   int _semanaMinutosFocados = 0;
+  Map<String, int> _tempoPorCategoria = {};
 
   bool _carregando = true;
 
@@ -46,7 +47,7 @@ class _TelaPerfilState extends State<TelaPerfil> {
 
       final tarefas = await _supabase
           .from('tarefas')
-          .select('concluida, tempo_focado_minutos, criada_em')
+          .select('concluida, tempo_focado_minutos, criada_em, categoria')
           .eq('usuario_id', user.id);
 
       final limiteSemana = DateTime.now().subtract(const Duration(days: 7));
@@ -56,6 +57,7 @@ class _TelaPerfilState extends State<TelaPerfil> {
       int semTotal = 0;
       int semConcluidas = 0;
       int semMinutos = 0;
+      final Map<String, int> catTempo = {};
 
       for (final t in tarefas) {
         final ehConcluida = t['concluida'] == true;
@@ -70,6 +72,8 @@ class _TelaPerfilState extends State<TelaPerfil> {
           semTotal++;
           if (ehConcluida) semConcluidas++;
           semMinutos += tempo;
+          final cat = (t['categoria'] ?? 'Outros').toString();
+          if (tempo > 0) catTempo[cat] = (catTempo[cat] ?? 0) + tempo;
         }
       }
 
@@ -86,6 +90,7 @@ class _TelaPerfilState extends State<TelaPerfil> {
           _semanaTotalTarefas = semTotal;
           _semanaConcluidas = semConcluidas;
           _semanaMinutosFocados = semMinutos;
+          _tempoPorCategoria = catTempo;
         });
       }
     } catch (e) {
@@ -400,4 +405,5 @@ class _TelaPerfilState extends State<TelaPerfil> {
     );
   }
 }
+
 

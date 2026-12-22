@@ -1,4 +1,6 @@
-﻿import 'sincronia_foco.dart';
+﻿import 'banco_local.dart';
+import 'package:flutter/services.dart';
+import 'sincronia_foco.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
@@ -18,6 +20,7 @@ class _TelaFocoState extends State<TelaFoco> with WidgetsBindingObserver {
   int _minutosEscolhidos = 25;
   int _segundosRestantes = 25 * 60;
   bool _rodando = false;
+  bool _modoDescanso = false;
   Timer? _timer;
 
   @override
@@ -49,7 +52,9 @@ class _TelaFocoState extends State<TelaFoco> with WidgetsBindingObserver {
 
   Future<void> _restaurarEstadoPomodoro() async {
     try {
-      final rodando = await HomeWidget.getWidgetData<bool>('pomo_rodando', defaultValue: false) ?? false;
+      final estado = await BancoLocal.lerEstadoPomodoro();
+      final rodando = estado['rodando'] as bool;
+      final emDescanso = estado['em_descanso'] as bool;
       final minutos = await HomeWidget.getWidgetData<int>('pomo_minutos', defaultValue: 25) ?? 25;
       final segSalvos = await HomeWidget.getWidgetData<int>('pomo_seg_restantes', defaultValue: minutos * 60) ?? (minutos * 60);
       final fimMsStr = await HomeWidget.getWidgetData<String>('pomo_fim_ms_str', defaultValue: '0') ?? '0';
@@ -67,6 +72,7 @@ class _TelaFocoState extends State<TelaFoco> with WidgetsBindingObserver {
               _minutosEscolhidos = minutos.clamp(5, 60);
               _segundosRestantes = restante;
               _rodando = true;
+              _modoDescanso = emDescanso;
             });
           }
           _iniciarTickerLocal();
@@ -76,6 +82,7 @@ class _TelaFocoState extends State<TelaFoco> with WidgetsBindingObserver {
               _minutosEscolhidos = minutos.clamp(5, 60);
               _segundosRestantes = 0;
               _rodando = false;
+            _modoDescanso = emDescanso;
             });
           }
           await _finalizarSessaoFoco(concluidoTotal: true);
@@ -86,6 +93,7 @@ class _TelaFocoState extends State<TelaFoco> with WidgetsBindingObserver {
             _minutosEscolhidos = minutos.clamp(5, 60);
             _segundosRestantes = segSalvos > 0 ? segSalvos : (minutos * 60);
             _rodando = false;
+            _modoDescanso = emDescanso;
           });
         }
       }
@@ -101,20 +109,15 @@ class _TelaFocoState extends State<TelaFoco> with WidgetsBindingObserver {
     required int fimMs,
   }) async {
     try {
-      await HomeWidget.saveWidgetData<bool>('pomo_rodando', rodando);
-      await HomeWidget.saveWidgetData<int>('pomo_minutos', minutos);
-      await HomeWidget.saveWidgetData<int>('pomo_seg_restantes', segRestantes);
-      // Salva como String para evitar crash de ClassCastException (int 32-bit vs long 64-bit)
-      await HomeWidget.saveWidgetData<String>('pomo_fim_ms_str', fimMs.toString());
-
-      if (_tarefaSelecionada != null) {
-        await HomeWidget.saveWidgetData<int>('pomo_tarefa_id', _tarefaSelecionada['id'] as int);
-        await HomeWidget.saveWidgetData<String>('pomo_tarefa_titulo', _tarefaSelecionada['titulo'].toString());
-      } else {
-        await HomeWidget.saveWidgetData<int>('pomo_tarefa_id', -1);
-        await HomeWidget.saveWidgetData<String>('pomo_tarefa_titulo', 'Foco livre');
-      }
-      await HomeWidget.updateWidget(androidName: 'BeProudPomodoroWidgetProvider');
+      await BancoLocal.salvarEstadoPomodoro(
+        rodando: rodando,
+        emDescanso: _modoDescanso,
+        minutos: minutos,
+        segRestantes: segRestantes,
+        fimMs: fimMs,
+        tarefaId: _tarefaSelecionada != null ? (_tarefaSelecionada['id'] as num).toInt() : -1,
+        tarefaTitulo: _tarefaSelecionada != null ? _tarefaSelecionada['titulo'].toString() : 'Foco livre',
+      );
     } catch (_) {}
   }
 
@@ -217,59 +220,123 @@ class _TelaFocoState extends State<TelaFoco> with WidgetsBindingObserver {
   }
 
   Future<void> _confirmarEncerramento() async {
-    final totalSegundos = _minutosEscolhidos * 60;
-    final segundosDecorridos = totalSegundos - _segundosRestantes;
+    _timer?.cancel();
+    setState(() => _rodando = false);
 
-    if (segundosDecorridos <= 0) {
-      _resetarTimer();
-      return;
+    final escolha = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF1A102E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Encerrar bloco de foco?',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Seja honesto com você mesmo — o progresso real vale mais que o XP.',
+                style: TextStyle(color: Color(0xFFB8A9D4), fontSize: 13),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () => Navigator.pop(ctx, 'concluir'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF10B981),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: const Icon(Icons.verified_outlined),
+                  label: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Encerrei genuinamente a tarefa', style: TextStyle(fontWeight: FontWeight.bold)),
+                      Text(
+                        'Cumpri o que me propus de verdade, sem pular etapas.',
+                        style: TextStyle(fontSize: 11, color: Colors.white70),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.pop(ctx, 'sem_concluir'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.redAccent,
+                    side: const BorderSide(color: Colors.redAccent),
+                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: const Icon(Icons.stop_circle_outlined),
+                  label: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Encerrar sem concluir', style: TextStyle(fontWeight: FontWeight.bold)),
+                      Text(
+                        'Vou parar por aqui e tentar de novo depois.',
+                        style: TextStyle(fontSize: 11, color: Colors.white60),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (escolha == 'concluir') {
+      await _finalizarSessaoFoco(concluidoTotal: true);
+    } else if (escolha == 'sem_concluir') {
+      await _finalizarSessaoFoco(concluidoTotal: false);
     }
+  }
 
-    final proporcao = (segundosDecorridos / totalSegundos).clamp(0.0, 1.0);
-    final xpProporcional = (25 * proporcao).round();
-    final minDecorridos = (segundosDecorridos / 60).floor();
-
-    final estavaRodando = _rodando;
-    if (estavaRodando) {
-      _timer?.cancel();
-      setState(() => _rodando = false);
-    }
-
+  Future<void> _confirmarPularDescanso() async {
     final confirmar = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF251742),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text(
-          'Encerrar Pomodoro?',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: Text(
-          'Você já focou por ${minDecorridos > 0 ? '$minDecorridos min' : 'menos de 1 min'}.\n\n'
-          'Se encerrar agora, receberá +$xpProporcional XP proporcionais ao tempo corrido.',
-          style: const TextStyle(color: Color(0xFFE2D9F3), fontSize: 14),
+        title: const Text('Pular descanso?', style: TextStyle(color: Colors.white)),
+        content: const Text(
+          'Tem certeza de que quer pular o descanso? Pausas ajudam a manter o foco.',
+          style: TextStyle(color: Color(0xFFE2D9F3)),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Continuar focando', style: TextStyle(color: Color(0xFFA78BFA))),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Continuar descanso', style: TextStyle(color: Color(0xFFA78BFA))),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.redAccent,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Encerrar'),
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            child: const Text('Sim, pular', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
     );
-
     if (confirmar == true) {
-      await _finalizarSessaoFoco(concluidoTotal: false);
-    } else if (estavaRodando) {
-      _alternarTimer();
+      await HomeWidget.saveWidgetData<bool>('pomo_em_descanso', false);
+      if (mounted) setState(() => _modoDescanso = false);
+      _resetarTimer();
     }
   }
 
@@ -287,6 +354,16 @@ class _TelaFocoState extends State<TelaFoco> with WidgetsBindingObserver {
     );
   }
 
+  static const _canalSom = MethodChannel('com.example.beproud/som');
+
+  Future<void> _tocarSomPomodoro() async {
+    try {
+      final somAtivo = await HomeWidget.getWidgetData<bool>('cfg_som_pomodoro', defaultValue: true) ?? true;
+      if (!somAtivo) return;
+      await _canalSom.invokeMethod('tocarPomodoro');
+    } catch (_) {}
+  }
+
   Future<void> _finalizarSessaoFoco({required bool concluidoTotal}) async {
     _timer?.cancel();
     setState(() => _rodando = false);
@@ -302,6 +379,7 @@ class _TelaFocoState extends State<TelaFoco> with WidgetsBindingObserver {
     final proporcao = (segundosDecorridos / totalSegundos).clamp(0.0, 1.0);
     final xpGanho = concluidoTotal ? 25 : (25 * proporcao).round();
     final minutosRegistrar = (segundosDecorridos / 60).ceil();
+    if (concluidoTotal) _tocarSomPomodoro();
 
     try {
       final userId = _supabase.auth.currentUser!.id;
@@ -310,8 +388,7 @@ class _TelaFocoState extends State<TelaFoco> with WidgetsBindingObserver {
         final tempoAtual = (_tarefaSelecionada['tempo_focado_minutos'] ?? 0) as int;
         await _supabase
             .from('tarefas')
-            .update({'tempo_focado_minutos': tempoAtual + minutosRegistrar, if (concluidoTotal) 'concluida': true})
-            .eq('id', _tarefaSelecionada['id']);
+            .update({'tempo_focado_minutos': tempoAtual + minutosRegistrar, if (concluidoTotal) 'concluida': true}).eq('id', _tarefaSelecionada['id']);
       }
 
       if (xpGanho > 0) {
@@ -340,6 +417,8 @@ class _TelaFocoState extends State<TelaFoco> with WidgetsBindingObserver {
         );
       }
 
+      await HomeWidget.updateWidget(androidName: 'BeProudWidgetProvider');
+      await HomeWidget.updateWidget(androidName: 'BeProudPomodoroWidgetProvider');
       _resetarTimer();
       _carregarTarefasPendentes();
     } catch (e) {
@@ -566,4 +645,10 @@ class _TelaFocoState extends State<TelaFoco> with WidgetsBindingObserver {
     );
   }
 }
+
+
+
+
+
+
 

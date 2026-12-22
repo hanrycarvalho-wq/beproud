@@ -44,3 +44,4 @@ Future<void> registrarAtividadeOfensiva(SupabaseClient client, {int xpExtra = 0}
   } catch (_) {}
 }
 
+
